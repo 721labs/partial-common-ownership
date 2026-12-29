@@ -1,7 +1,7 @@
-// contracts/token/modules/interfaces/Taxation.sol
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import "./interfaces/ITaxation.sol";
 import "./Valuation.sol";
 import "./ERC721.sol";
@@ -94,8 +94,7 @@ abstract contract Taxation is
     // slither-disable-next-line incorrect-equality
     if (owed == 0) return;
 
-    // If foreclosure should have occured in the past, last collection time will be
-    // backdated to when the tax was last paid for.
+    // Record the first second the deposit ran out, even if collection is late.
     if (foreclosed(tokenId_)) {
       _setLastCollectionTime(tokenId_, _backdatedForeclosureTime(tokenId_));
       // Set remaining deposit to be collected.
@@ -200,6 +199,7 @@ abstract contract Taxation is
     returns (uint256 taxDue)
   {
     uint256 valuation = valuationOf(tokenId_);
+    // Round the prorated valuation down before applying the tax rate.
     // slither-disable-next-line divide-before-multiply
     return
       (((valuation * time_) / collectionFrequencyOf(tokenId_)) *
@@ -268,19 +268,7 @@ abstract contract Taxation is
     override
     returns (uint256)
   {
-    uint256 taxPerSecond = taxOwedSince(tokenId_, 1);
-    uint256 withdrawable = withdrawableDeposit(tokenId_);
-    if (withdrawable > 0) {
-      // Time until deposited surplus no longer surpasses amount owed.
-      return block.timestamp + withdrawable / taxPerSecond;
-    } else if (taxPerSecond > 0) {
-      // Token is active but in foreclosed state.
-      // Returns when foreclosure should have occured i.e. when tax owed > deposits.
-      return _backdatedForeclosureTime(tokenId_);
-    } else {
-      // Actively foreclosed (valuation is 0)
-      return lastCollectionTimeOf(tokenId_);
-    }
+    return _backdatedForeclosureTime(tokenId_);
   }
 
   //////////////////////////////
@@ -417,20 +405,35 @@ abstract contract Taxation is
     return taxOwedSince(tokenId_, timeElapsed);
   }
 
-  /// @notice Returns the time when tax owed initially exceeded deposits.
-  /// @dev last collected time + ((time_elapsed * deposit) / owed)
-  /// @dev Returns within +/- 2s of previous values due to Solidity rounding
-  /// down integer division without regard for significant digits, which produces
-  /// variable results e.g. `599.9999999999851` becomes `599`.
-  /// @param tokenId_ ID of token requesting
-  /// @return Unix timestamp
+  /// @dev Both the projected deadline and late collection use the first
+  /// second at which the accrued tax reaches the full deposit.
   function _backdatedForeclosureTime(uint256 tokenId_)
     internal
     view
     returns (uint256)
   {
+    uint256 depositWei = depositOf(tokenId_);
     uint256 last = lastCollectionTimeOf(tokenId_);
-    uint256 timeElapsed = block.timestamp - last;
-    return last + ((timeElapsed * depositOf(tokenId_)) / _taxOwed(tokenId_));
+    if (depositWei == 0) return last;
+
+    // Beneficiary ownership suspends accrual even on a funded lease.
+    if (ownerOf(tokenId_) == beneficiaryOf(tokenId_)) return type(uint256).max;
+
+    uint256 valuation = valuationOf(tokenId_);
+    uint256 rate = taxRateOf(tokenId_);
+    if (valuation == 0 || rate == 0) return type(uint256).max;
+
+    uint256 period = collectionFrequencyOf(tokenId_);
+    if (period == 0) revert InvalidCollectionFrequency(period);
+
+    // Undo the two floors in taxOwedSince in reverse order. First find the
+    // smallest taxable base that covers the deposit, then when it is reached.
+    uint256 taxableBase = Math.mulDiv(
+      depositWei,
+      TAX_DENOMINATOR,
+      rate,
+      Math.Rounding.Ceil
+    );
+    return last + Math.mulDiv(taxableBase, period, valuation, Math.Rounding.Ceil);
   }
 }

@@ -48,16 +48,15 @@ interface ITaxation {
 
   /// @notice Gets the tax period of a given token
   /// @param tokenId_ Id of token to query for
-  /// @return Tax period as days
+  /// @return Tax period in seconds.
   function collectionFrequencyOf(uint256 tokenId_)
     external
     view
     returns (uint256);
 
-  /// @notice Determines the taxable amount accumulated between now and
-  /// a given time in the past.
+  /// @notice Calculates tax for an elapsed duration before ownership exemptions.
   /// @param tokenId_ ID of token requesting amount for.
-  /// @param time_ Unix timestamp.
+  /// @param time_ Elapsed seconds.
   /// @return taxDue Tax Due in Wei.
   function taxOwedSince(uint256 tokenId_, uint256 time_)
     external
@@ -104,17 +103,17 @@ interface ITaxation {
   /// Foreclosure Getters
   //////////////////////////////
 
-  /// @notice Do the taxes owed exceed the deposit?  If so, the token should be
-  /// "foreclosed" by the contract.  The valuation should be zero and anyone can
-  /// takeover the token's lease for the cost of the gas fee.
-  /// @dev This is a useful helper function when valuation should be zero, but contract doesn't
-  /// reflect it yet because `#_forecloseIfNecessary` has not yet been called..
+  /// @notice Returns whether tax owed is at least the deposit.
+  /// @dev This can be true before collection transfers ownership.
   /// @param tokenId_ ID of token requesting foreclosure status for.
   /// @return Returns boolean indicating whether or not the contract is foreclosed.
   function foreclosed(uint256 tokenId_) external view returns (bool);
 
-  /// @notice Determines how long a token owner has until forclosure.
+  /// @notice First Unix second when tax reaches the deposit under current terms.
+  /// @dev An empty deposit returns the last collection time. A positive deposit
+  /// that accrues no tax returns type(uint256).max. The taxable base and final
+  /// timestamp must each fit in uint256.
   /// @param tokenId_ ID of token requesting foreclosure time for.
-  /// @return Unix timestamp
+  /// @return Foreclosure timestamp or type(uint256).max if tax cannot accrue.
   function foreclosureTime(uint256 tokenId_) external view returns (uint256);
 }
