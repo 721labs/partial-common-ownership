@@ -189,7 +189,20 @@ active push strategy avoids requiring the tax collector to collect manually.
 
 ### [Taxation.sol](../contracts/token/modules/Taxation.sol)
 
-The module handles taxation, leasee deposits, and lease foreclosures.
+The module handles taxation, lease deposits, and foreclosure. For valuation
+`V`, elapsed seconds `t`, period in seconds `F`, and rate numerator `R`, it
+charges `floor(floor(V * t / F) * R / 10^12)` wei. Both floors matter.
+
+For a positive deposit `B` on a taxable lease, the smallest taxable base that
+covers it is `ceil(B * 10^12 / R)`. The first second that reaches this base
+is `ceil(base * F / V)` seconds after the last collection. The projection
+and late collection use this same deadline, even when one second of tax
+rounds to zero. A partial collection resets the clock as before.
+
+An empty deposit returns the stored collection time. A funded lease with an
+exempt owner, zero valuation, or zero rate returns `type(uint256).max`.
+The inverse uses full-precision products. Its quotients and timestamp must
+fit in `uint256`. Tax accrual keeps its existing checked multiplication limits.
 
 ### [Title.sol](../contracts/token/modules/Title.sol)
 

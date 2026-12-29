@@ -421,21 +421,21 @@ contract PCOReadTaxParityTest is Test {
     /// foreclosureTime (3)
     //////////////////////////////
 
-    function test_parity_036_foreclosureTime_consistentWithinOneSecondTitle() public {
+    function test_parity_036_foreclosureTime_exactBeforeDuringAndAfterCollection() public {
         uint256 tenMinuteDeposit = _taxDue(TOKEN_ONE, ETH1, 10 minutes);
         _takeover(alice, TOKEN_ONE, ETH1, ETH0, tenMinuteDeposit);
 
         uint256 shouldForecloseAt = block.timestamp + 10 minutes;
-        _assertCloseTo(token.foreclosureTime(TOKEN_ONE), shouldForecloseAt, 2);
+        assertEq(token.foreclosureTime(TOKEN_ONE), shouldForecloseAt);
 
         vm.warp(block.timestamp + 10 minutes);
-        _assertCloseTo(token.foreclosureTime(TOKEN_ONE), shouldForecloseAt, 2);
+        assertEq(token.foreclosureTime(TOKEN_ONE), shouldForecloseAt);
 
         _collectForeclosureAndAssert(TOKEN_ONE, alice);
         assertEq(token.ownerOf(TOKEN_ONE), address(token));
 
         vm.warp(block.timestamp + 10 minutes);
-        _assertCloseTo(token.foreclosureTime(TOKEN_ONE), shouldForecloseAt, 2);
+        assertEq(token.foreclosureTime(TOKEN_ONE), shouldForecloseAt);
     }
 
     function test_parity_037_foreclosureTime_tenMinutesInFuture() public {
@@ -443,7 +443,7 @@ contract PCOReadTaxParityTest is Test {
         _takeover(alice, TOKEN_TWO, ETH1, ETH0, tenMinuteDeposit);
 
         uint256 tenMinutesFromNow = block.timestamp + 10 minutes;
-        _assertCloseTo(token.foreclosureTime(TOKEN_TWO), tenMinutesFromNow, 2);
+        assertEq(token.foreclosureTime(TOKEN_TWO), tenMinutesFromNow);
         assertFalse(token.foreclosed(TOKEN_TWO));
         assertEq(token.withdrawableDeposit(TOKEN_TWO), tenMinuteDeposit);
     }
@@ -454,13 +454,13 @@ contract PCOReadTaxParityTest is Test {
 
         vm.warp(block.timestamp + 10 minutes);
         uint256 shouldForecloseAt = block.timestamp;
-        _assertCloseTo(token.foreclosureTime(TOKEN_THREE), shouldForecloseAt, 2);
+        assertEq(token.foreclosureTime(TOKEN_THREE), shouldForecloseAt);
 
         _collectForeclosureAndAssert(TOKEN_THREE, alice);
         assertEq(token.ownerOf(TOKEN_THREE), address(token));
         assertEq(token.valuationOf(TOKEN_THREE), 0);
         assertEq(token.depositOf(TOKEN_THREE), 0);
-        _assertCloseTo(token.foreclosureTime(TOKEN_THREE), shouldForecloseAt, 2);
+        assertEq(token.foreclosureTime(TOKEN_THREE), shouldForecloseAt);
     }
 
     //////////////////////////////
@@ -688,14 +688,6 @@ contract PCOReadTaxParityTest is Test {
     function _taxDue(uint256 tokenId_, uint256 valuation_, uint256 elapsed_) internal view returns (uint256) {
         return (((valuation_ * elapsed_) / token.collectionFrequencyOf(tokenId_)) * token.taxRateOf(tokenId_))
             / TAX_DENOMINATOR;
-    }
-
-    function _assertCloseTo(uint256 actual_, uint256 expected_, uint256 tolerance_) internal {
-        if (actual_ >= expected_) {
-            assertLe(actual_ - expected_, tolerance_);
-        } else {
-            assertLe(expected_ - actual_, tolerance_);
-        }
     }
 
     function _assertApprovalLog(Vm.Log memory log_, address owner_, address approved_, uint256 tokenId_) internal {

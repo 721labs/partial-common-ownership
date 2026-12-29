@@ -764,9 +764,10 @@ contract PCOMutationParityTest is Test {
 
     function _collectForeclosure(uint256 tokenId, address expectedOwner) internal {
         uint256 depositBefore = token.depositOf(tokenId);
-        uint256 elapsed = block.timestamp - token.lastCollectionTimeOf(tokenId);
-        (uint256 owed,) = token.taxOwed(tokenId);
-        uint256 expectedBackdated = token.lastCollectionTimeOf(tokenId) + ((elapsed * depositBefore) / owed);
+        uint256 expectedBackdated = token.foreclosureTime(tokenId);
+        uint256 duration = expectedBackdated - token.lastCollectionTimeOf(tokenId);
+        assertLt(token.taxOwedSince(tokenId, duration - 1), depositBefore);
+        assertGe(token.taxOwedSince(tokenId, duration), depositBefore);
         uint256 beneficiaryBalanceBefore = beneficiary.balance;
         uint256 ownerBalanceBefore = expectedOwner.balance;
         uint256 contractTokensBefore = token.balanceOf(address(token));
